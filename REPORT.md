@@ -83,7 +83,7 @@ Audit entries and unique affected records are not necessarily interchangeable, b
 
 ### What AI Was Used For
 - Analysing the problem, design choices, the pipeline, API and test code, and the drug-name map (**Claude**).
-- Placing files and writing `check.py` (**Antigravity**).
+
 
 ### What AI Got Wrong, Changed, or Rejected
 - AI's first privacy plan dropped names and addresses — changed to keyed HMAC pseudonyms, as the brief asks.
