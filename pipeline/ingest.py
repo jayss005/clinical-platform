@@ -4,7 +4,8 @@ import pathlib
 import duckdb
 
 REQUIRED = {
-    "patients": {"Id", "BIRTHDATE", "DEATHDATE"},
+    "patients": {"Id", "BIRTHDATE", "DEATHDATE", "SSN", "DRIVERS", "PASSPORT",
+                 "FIRST", "LAST", "ADDRESS"},
     "conditions": {"START", "STOP", "PATIENT", "CODE", "DESCRIPTION"},
     "medications": {"START", "STOP", "PATIENT", "CODE", "DESCRIPTION"},
     "observations": {"DATE", "PATIENT", "CODE", "DESCRIPTION", "VALUE", "UNITS", "TYPE"},

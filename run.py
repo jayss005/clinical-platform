@@ -6,6 +6,7 @@ import duckdb
 
 from pipeline.ingest import load
 from pipeline.normalize import normalize
+from pipeline.privacy import load_key, save_private
 
 
 def main() -> None:
@@ -18,6 +19,7 @@ def main() -> None:
     normalize(db)
 
     pathlib.Path("output").mkdir(exist_ok=True)
+    save_private(db, pathlib.Path("output/clinical.duckdb"), load_key())
     db.execute("COPY (SELECT * FROM issues ORDER BY table_name, line) "
                "TO 'output/issues.csv' (HEADER)")
     print("Rows affected by each rule:")
@@ -27,6 +29,7 @@ def main() -> None:
     print("Rows kept:")
     for table in ["patients", "conditions", "medications", "observations"]:
         print(f"  {table}: {db.execute(f'SELECT count(*) FROM {table}').fetchone()[0]}")
+    print("Saved de-identified data to output/clinical.duckdb")
 
 
 if __name__ == "__main__":
