@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clinical Data Platform — Clinical counts</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1 class="brand-title">Clinical Data Platform</h1>
+        <span class="brand-sub">Dumroo Hackathon 2026 — Problem 3 &middot; Clinical counts &amp; de-identified cohort analytics</span>
+      </div>
+      <nav class="topnav" aria-label="Dashboard sections">
+        <a href="#overview">Overview</a>
+        <a href="#processing">Data Processing</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#research">Research Question</a>
+        <a href="#explorer">Query Explorer</a>
+        <a href="#validation">Validation</a>
+      </nav>
+      <div id="api-status" class="status-pill" role="status">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Checking API&hellip;</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- A. Overview -->
+    <section id="overview" class="section" aria-labelledby="overview-heading">
+      <div class="section-header">
+        <h2 id="overview-heading" class="section-title">A. Platform Overview</h2>
+        <span class="section-tag">System Status &amp; Summary</span>
+      </div>
+      <p class="lead">
+        The Clinical Data Platform loads four clinical datasets (patients, conditions, medications, and laboratory observations) into memory, cleans and standardises values and units, replaces direct personal identifiers with pseudonyms, shifts patient dates, and provides aggregate-only patient counts.
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Platform Status</div>
+          <div id="kpi-status" class="kpi-value">Loading&hellip;</div>
+          <div id="kpi-status-note" class="kpi-note">Checking data &amp; audit log</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Patients Processed</div>
+          <div id="kpi-patients" class="kpi-value num">&mdash;</div>
+          <div class="kpi-note">De-identified patient records</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Records Retained (4 Tables)</div>
+          <div id="kpi-retained" class="kpi-value num">&mdash;</div>
+          <div class="kpi-note">Clean records in output database</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Removed / Rejected</div>
+          <div id="kpi-removed" class="kpi-value num">&mdash;</div>
+          <div id="kpi-removed-note" class="kpi-note">Duplicate or invalid records excluded</div>
+        </div>
+      </div>
+
+      <div class="kpi-highlight-banner">
+        <div class="kpi-highlight-copy">
+          <div class="kpi-label">Primary Research Result</div>
+          <p class="kpi-highlight-question">
+            Adult patients (18+) with type 2 diabetes who started metformin and had at least one HbA1c result above 5.7% after their first metformin date
+          </p>
+          <div id="kpi-research-note" class="kpi-note">Verified live from the de-identified cohort</div>
+        </div>
+        <div class="kpi-highlight-stat">
+          <div id="kpi-research" class="kpi-value num">&mdash;</div>
+          <div class="kpi-highlight-unit">qualifying patients</div>
+        </div>
+      </div>
+
+      <h3 class="subhead">End-to-End Pipeline</h3>
+      <div class="pipeline-flow" aria-label="Pipeline stages">
+        <div class="pipeline-step">
+          <div class="pipeline-step-num">Input</div>
+          <div class="pipeline-step-name">Source CSVs</div>
+          <div class="pipeline-step-desc">Four clinical tables loaded into memory for cleaning.</div>
+        </div>
+        <div class="pipeline-step">
+          <div class="pipeline-step-num">Stage 1</div>
+          <div class="pipeline-step-name">Ingestion</div>
+          <div class="pipeline-step-desc">Reads values as text in memory, trims whitespace, logs malformed rows.</div>
+        </div>
+        <div class="pipeline-step">
+          <div class="pipeline-step-num">Stage 2</div>
+          <div class="pipeline-step-name">Standardisation</div>
+          <div class="pipeline-step-desc">Removes duplicates, checks dates &amp; patient links, standardises drugs &amp; lab units.</div>
+        </div>
+        <div class="pipeline-step">
+          <div class="pipeline-step-num">Stage 3</div>
+          <div class="pipeline-step-name">Privacy</div>
+          <div class="pipeline-step-desc">Replaces direct IDs with pseudonyms, drops extra personal fields, shifts dates.</div>
+        </div>
+        <div class="pipeline-step">
+          <div class="pipeline-step-num">Storage</div>
+          <div class="pipeline-step-name">Output Database</div>
+          <div class="pipeline-step-desc">Saves only de-identified tables for aggregate querying.</div>
+        </div>
+        <div class="pipeline-step">
+          <div class="pipeline-step-num">Stage 4</div>
+          <div class="pipeline-step-name">Query Service</div>
+          <div class="pipeline-step-desc">Aggregate count endpoints guarded by minimum-size &amp; overlap rules.</div>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div>
+          <h3 class="subhead">Retained Records by Dataset</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Dataset</th>
+                  <th class="text-right">Retained Rows</th>
+                  <th>Key Contents</th>
+                </tr>
+              </thead>
+              <tbody id="tables-tbody">
+                <tr><td colspan="3">Loading table counts&hellip;</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3 class="subhead">How Removed &amp; Corrected Counts Work</h3>
+          <div class="callout" style="margin-top: 0;">
+            <p style="margin: 0 0 0.5rem;">
+              Every data-quality adjustment or exclusion is recorded in the pipeline audit log:
+            </p>
+            <ul class="list-tight">
+              <li><strong>Removed / Rejected:</strong> Exact duplicate rows and records with impossible dates, missing links, or invalid units that were excluded from the output database.</li>
+              <li><strong>Corrected &amp; Retained:</strong> Records with fixable unit-label errors or invalid medication stop dates that were repaired in place and kept.</li>
+            </ul>
+            <p id="removed-breakdown" class="field-meta" style="margin: 0.6rem 0 0;"></p>
+          </div>
+        </div>
+      </div>
+
+      <details class="tech-impl">
+        <summary>Technical implementation</summary>
+        <div class="tech-impl-body">
+          <p>
+            The pipeline runs in an in-memory <code>DuckDB</code> connection and writes only de-identified tables to <code>output/clinical.duckdb</code> alongside an aggregate-safe audit log in <code>output/issues.csv</code>. Live counts are served by FastAPI via <code>GET /summary</code> and <code>GET /research</code>.
+          </p>
+          <p>
+            Audit actions in <code>output/issues.csv</code> use <code>removed</code> (exact duplicates), <code>rejected</code> (malformed CSVs, impossible dates, unknown patients, wrong/missing units, implausible HbA1c), and <code>changed</code> (in-place corrections retained in DuckDB).
+          </p>
+        </div>
+      </details>
+    </section>
+
+    <!-- B. Data Processing -->
+    <section id="processing" class="section" aria-labelledby="processing-heading">
+      <div class="section-header">
+        <h2 id="processing-heading" class="section-title">B. Data Processing &amp; Standardisation</h2>
+        <span class="section-tag">Audit Log &amp; Rule Impact</span>
+      </div>
+      <p class="lead">
+        Each cleaning rule addresses a specific clinical data defect. Counts below are read live from the pipeline audit log and show both exceptions logged and records retained.
+      </p>
+
+      <div id="ops-grid" class="ops-grid"></div>
+
+      <div class="bar-group">
+        <div class="bar-label-row">
+          <span><strong>Dataset Action Proportions</strong> (Unchanged vs. Corrected &amp; Retained vs. Removed/Rejected)</span>
+          <span id="bar-summary-text" class="num">Loading&hellip;</span>
+        </div>
+        <div class="bar-track" aria-hidden="true">
+          <div id="bar-retained" class="bar-seg-retained" style="width: 100%"></div>
+          <div id="bar-changed" class="bar-seg-changed" style="width: 0%"></div>
+          <div id="bar-removed" class="bar-seg-removed" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <h3 class="subhead">Verified Audit Log Breakdown</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dataset</th>
+              <th>Action</th>
+              <th>Rule / Reason</th>
+              <th class="text-right">Records Affected</th>
+              <th>Disposition</th>
+            </tr>
+          </thead>
+          <tbody id="issues-tbody">
+            <tr><td colspan="5">Loading audit summary&hellip;</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details class="tech-impl">
+        <summary>Technical implementation</summary>
+        <div class="tech-impl-body">
+          <p>
+            Ingestion and cleaning rules are implemented in <code>pipeline/ingest.py</code> and <code>pipeline/normalize.py</code>, with audit events written to <code>output/issues.csv</code> and exposed by <code>GET /summary</code>.
+          </p>
+          <ul class="list-tight">
+            <li><code>parse_date()</code> validates <code>YYYY-MM-DD</code> strings and casts to <code>DATE</code>; <code>check_events()</code> enforces patient referential integrity and date ordering.</li>
+            <li><code>add_generic_names()</code> joins RxNorm codes against <code>pipeline/drug_map.csv</code> (161 entries), falling back to <code>lower(DESCRIPTION)</code>.</li>
+            <li><code>normalize_labs()</code> standardises Globulin (<code>g/L</code> &rarr; <code>g/dL</code>), eGFR (<code>mL/min</code> &rarr; <code>mL/min/{1.73_m2}</code>), enzyme units (<code>[iU]/L</code> &rarr; <code>U/L</code>), and IFCC HbA1c (<code>mmol/mol</code> &rarr; <code>%</code>).</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- C. Privacy -->
+    <section id="privacy" class="section" aria-labelledby="privacy-heading">
+      <div class="section-header">
+        <h2 id="privacy-heading" class="section-title">C. Privacy &amp; De-identification Architecture</h2>
+        <span class="section-tag">Pseudonymisation &amp; Disclosure Controls</span>
+      </div>
+      <p class="lead">
+        Raw patient identifiers are processed in memory and are not written to the generated clinical database. Only pseudonymised records are retained in the output database.
+      </p>
+
+      <div class="split-grid">
+        <div>
+          <h3 class="subhead">Identifier Handling</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Treatment</th>
+                  <th>Fields</th>
+                  <th>How It Works</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="badge badge-changed">Pseudonymised</span></td>
+                  <td>Patient ID, SSN, Driver&rsquo;s License, Passport, Name, Address</td>
+                  <td>Replaced with consistent one-way cryptographic pseudonyms so records can still be linked across tables without storing original values. Blank values stay blank.</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-removed">Removed</span></td>
+                  <td>City, ZIP, Coordinates, Birthplace, Demographics, Free-text Lab Values</td>
+                  <td>Excluded by an explicit column allow-list and never written to the output database.</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-ok">Date-Shifted</span></td>
+                  <td>Birth, Death, Start, Stop, and Observation Dates</td>
+                  <td>Shifted per patient by 1&ndash;365 days into the past. Patient age at medication/condition start is computed from real dates before shifting.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="subhead">Query Disclosure Controls</h3>
+          <ul class="list-tight">
+            <li><strong>Aggregate Counts Only:</strong> The query service returns only whole-number patient counts and never exposes individual rows or identifiers.</li>
+            <li><strong>Minimum Group Size (<span id="privacy-min-count" class="num">10</span>):</strong> Any query matching fewer than 10 distinct patients is refused.</li>
+            <li><strong>Query-Overlap Guard:</strong> The platform tracks previously answered patient groups (<span id="privacy-history-count" class="num">&mdash;</span> sets currently tracked) and refuses a new query if its patient set differs from an earlier answer by 1&ndash;9 patients. This helps reduce simple differencing attacks, though it does not provide a formal guarantee against all multi-query disclosure attacks.</li>
+          </ul>
+          <div class="callout callout-warn">
+            <strong>Known Limitations:</strong> Pseudonymisation is not full anonymisation. Even with pseudonyms and shifted dates, rare clinical combinations could pose re-identification risks if row-level data were exposed. Additionally, while the overlap guard reduces simple two-query differencing, multi-query attacks across three or more queries and unauthenticated API access remain documented limitations.
+          </div>
+        </div>
+      </div>
+
+      <details class="tech-impl">
+        <summary>Technical implementation</summary>
+        <div class="tech-impl-body">
+          <p>
+            De-identification is implemented in <code>pipeline/privacy.py</code> (<code>save_private()</code> and <code>safe_queries()</code>), and query-time disclosure checks are enforced by <code>QueryGuard</code> in <code>pipeline/guard.py</code>.
+          </p>
+          <ul class="list-tight">
+            <li>Direct identifiers are replaced with <code>HMAC-SHA256(key, field:value)</code> 16-hex-char tokens using prefixes <code>P_</code>, <code>SSN_</code>, <code>DL_</code>, <code>PASS_</code>, <code>NAME_</code>, and <code>ADDR_</code>, keyed by a local 32-byte <code>secret.key</code> excluded from Git.</li>
+            <li><code>age_at_start</code> is calculated from unshifted dates (mapping Feb 29 birthdays to Mar 1 in non-leap years) before applying the per-patient <code>offset_days</code> shift.</li>
+            <li><code>QueryGuard</code> persists answered sets in <code>output/query_history.json</code> and checks symmetric difference <code>0 &lt; len(group ^ earlier) &lt; 10</code>, returning <code>HTTP 403</code> when triggered.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- D. Research Question -->
+    <section id="research" class="section" aria-labelledby="research-heading">
+      <div class="section-header">
+        <h2 id="research-heading" class="section-title">D. Research Question &amp; Cohort Calculation</h2>
+        <span class="section-tag">Verified Cohort Result</span>
+      </div>
+
+      <div class="question-box">
+        <p class="question-text">
+          &ldquo;How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?&rdquo;
+        </p>
+        <div class="question-result">
+          <div id="research-big-num" class="question-result-num">&mdash;</div>
+          <div id="research-big-sub" class="question-result-sub">qualifying patients</div>
+        </div>
+      </div>
+
+      <h3 class="subhead">How the Cohort Is Calculated</h3>
+      <ol class="steps-list">
+        <li>Identify patients with a recorded Type 2 Diabetes diagnosis.</li>
+        <li>Find each patient&rsquo;s earliest metformin prescription start date.</li>
+        <li>Check the patient&rsquo;s age on that earliest metformin start date (calculated from original dates before shifting).</li>
+        <li>Keep only adult patients aged 18 or over on their first metformin date.</li>
+        <li>Select HbA1c laboratory results measured in percent (<code>%</code>).</li>
+        <li>Keep only HbA1c tests recorded on a strictly later calendar day than the first metformin date.</li>
+        <li>Count distinct patients who have at least one post-metformin HbA1c result strictly greater than 5.7%.</li>
+      </ol>
+
+      <details class="tech-impl">
+        <summary>Technical implementation</summary>
+        <div class="tech-impl-body">
+          <p>
+            The cohort query is defined in <code>pipeline/research.py</code> (<code>matching_patients()</code>) and executed against <code>output/clinical.duckdb</code> via <code>GET /research</code>:
+          </p>
+          <ul class="list-tight">
+            <li>Type 2 Diabetes is matched in <code>conditions</code> using SNOMED code <code>44054006</code>.</li>
+            <li>First metformin date uses <code>min(start_date)</code> and <code>arg_min(age_at_start, start_date)</code> where <code>contains(lower(generic_name), 'metformin')</code>.</li>
+            <li>HbA1c observations use LOINC code <code>4548-4</code> with normalised unit <code>'%'</code>, <code>o.date &gt; f.first_date</code>, and <code>o.value_num &gt; 5.7</code>.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- E. Query Explorer -->
+    <section id="explorer" class="section" aria-labelledby="explorer-heading">
+      <div class="section-header">
+        <h2 id="explorer-heading" class="section-title">E. Live Query Explorer</h2>
+        <span class="section-tag">Aggregate Patient Counts</span>
+      </div>
+      <p class="lead">
+        Explore clinical statistics by diagnosis, medication, or laboratory result. Only group-level patient counts are displayed; individual patient records are never shown.
+      </p>
+
+      <form id="query-form" class="explorer-form" novalidate>
+        <div class="explorer-top">
+          <div class="field">
+            <label for="query-kind">What would you like to explore?</label>
+            <select id="query-kind">
+              <option value="diagnosis">Patients by diagnosis</option>
+              <option value="drug">Patients by medication</option>
+              <option value="lab">Patients by laboratory result</option>
+              <option value="research">Predefined research question</option>
+            </select>
+          </div>
+          <p id="query-guidance" class="explorer-guidance">
+            Count patients associated with a selected diagnosis.
+          </p>
+        </div>
+
+        <div class="explorer-controls">
+          <div class="field" data-for="diagnosis">
+            <label for="input-diagnosis">Select a diagnosis</label>
+            <select id="input-diagnosis"></select>
+            <small id="diagnosis-meta" class="field-meta"></small>
+          </div>
+
+          <div class="field" data-for="drug" hidden>
+            <label for="input-drug">Select a medication</label>
+            <select id="input-drug"></select>
+            <small id="drug-meta" class="field-meta">Generic medication name</small>
+          </div>
+
+          <div class="field" data-for="lab" hidden>
+            <label for="input-lab-code">Select a laboratory test</label>
+            <select id="input-lab-code"></select>
+            <small id="lab-meta" class="field-meta"></small>
+          </div>
+
+          <div class="field" data-for="lab" hidden>
+            <label for="input-lab-above">Find patients whose result is greater than</label>
+            <div class="input-with-unit">
+              <input id="input-lab-above" type="number" step="0.5" min="0" value="7.0" inputmode="decimal">
+              <span id="lab-unit-badge" class="unit-addon">%</span>
+            </div>
+            <small class="field-meta">Only results strictly greater than the selected value are counted (0.5 steps).</small>
+          </div>
+
+          <div class="research-prompt" data-for="research" hidden>
+            <p class="research-prompt-label">Research question</p>
+            <p class="research-prompt-text">
+              &ldquo;How many patients aged 18 or over when they started metformin, with type 2 diabetes, had at least one HbA1c above 5.7% after their first metformin date?&rdquo;
+            </p>
+          </div>
+
+          <div class="field explorer-action">
+            <span class="field-label-spacer" aria-hidden="true">&nbsp;</span>
+            <button id="query-submit-btn" type="submit" class="btn">Run Query</button>
+            <small class="field-meta field-meta-spacer" aria-hidden="true">&nbsp;</small>
+          </div>
+        </div>
+      </form>
+
+      <div class="presets">
+        <span class="presets-label">Examples:</span>
+        <button type="button" class="btn btn-secondary" data-preset="t2d">Type 2 Diabetes</button>
+        <button type="button" class="btn btn-secondary" data-preset="metformin">Metformin</button>
+        <button type="button" class="btn btn-secondary" data-preset="hba1c7">HbA1c &gt; 7.0%</button>
+        <button type="button" class="btn btn-secondary" data-preset="research">Research Question</button>
+      </div>
+
+      <div id="query-output" class="query-output" role="status" aria-live="polite">
+        <p id="query-result-text" class="query-output-val">Select an option above and run a query.</p>
+        <p id="query-result-meta" class="query-output-meta" hidden></p>
+        <p id="query-explain-text" class="query-output-explain"></p>
+        <details id="query-tech-details" class="tech-details" hidden>
+          <summary>Technical details</summary>
+          <dl class="tech-details-grid">
+            <dt>HTTP status</dt>
+            <dd id="query-http-status">&mdash;</dd>
+            <dt>API endpoint</dt>
+            <dd id="query-endpoint" class="mono">&mdash;</dd>
+            <dt>Clinical code / parameter</dt>
+            <dd id="query-tech-param" class="mono">&mdash;</dd>
+            <dt>Privacy validation</dt>
+            <dd id="query-tech-privacy">&mdash;</dd>
+          </dl>
+        </details>
+      </div>
+    </section>
+
+    <!-- F. Validation & Bad Inputs -->
+    <section id="validation" class="section" aria-labelledby="validation-heading">
+      <div class="section-header">
+        <h2 id="validation-heading" class="section-title">F. Validation &amp; Bad-Input Handling</h2>
+        <span class="section-tag">Automated Tests &amp; Live Guardrails</span>
+      </div>
+      <p class="lead">
+        The platform verifies bad-input handling through automated tests on a synthetic dataset with deliberate defects, alongside live guardrails enforced on every query request.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario</th>
+              <th>Input Problem</th>
+              <th>Actual Handling Behavior</th>
+              <th>Verification</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Impossible Date</strong></td>
+              <td>Observation dated <code>2018-02-30</code> (non-existent calendar day).</td>
+              <td>Invalid calendar dates are rejected during cleaning and recorded in the audit log.</td>
+              <td><span class="badge badge-ok">Automated Test</span> Rejected &amp; logged as impossible date.</td>
+            </tr>
+            <tr>
+              <td><strong>Unknown Patient Reference</strong></td>
+              <td>Observation referencing a patient ID not present in the cleaned patient table.</td>
+              <td>Orphaned events without a valid patient record are excluded before saving the output database.</td>
+              <td><span class="badge badge-ok">Automated Test</span> Rejected &amp; logged as unknown patient.</td>
+            </tr>
+            <tr>
+              <td><strong>Incorrect / Missing Lab Unit</strong></td>
+              <td>HbA1c reported with unit <code>mg/dL</code> instead of <code>%</code> (or missing unit).</td>
+              <td>Each lab test is checked against its standard unit; mismatched or missing units are excluded.</td>
+              <td><span class="badge badge-ok">Automated Test</span> Rejected &amp; logged as wrong or missing unit.</td>
+            </tr>
+            <tr>
+              <td><strong>Query &lt; 10 Patients</strong></td>
+              <td>Query matching fewer than 10 distinct patients (e.g., HbA1c &gt; 20%).</td>
+              <td>The privacy guard refuses to release counts smaller than 10 patients.</td>
+              <td><span class="badge badge-neutral">Live API &amp; Test</span> Refused (group smaller than 10).</td>
+            </tr>
+            <tr>
+              <td><strong>Differencing / Overlap Attack</strong></td>
+              <td>Two queries whose patient sets differ by 1&ndash;9 people (e.g., 40 vs. 34 patients).</td>
+              <td>The overlap guard compares the new patient set against prior answers and refuses sets differing by 1&ndash;9 patients.</td>
+              <td><span class="badge badge-ok">Automated Test</span> Second query refused as too close to an earlier query.</td>
+            </tr>
+            <tr>
+              <td><strong>Malformed Query Parameters</strong></td>
+              <td>Invalid threshold step (<code>6.9</code>), <code>nan</code>, SQL injection text, or 1-letter drug name.</td>
+              <td>Strict parameter validation rejects invalid inputs before any database query runs.</td>
+              <td><span class="badge badge-neutral">Live API &amp; Test</span> Rejected as invalid input.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <details class="tech-impl">
+        <summary>Technical implementation</summary>
+        <div class="tech-impl-body">
+          <p>
+            Automated verification lives in <code>tests/test_bad_inputs.py</code> (using a 40-patient synthetic fixture with deliberate defects) and exercises:
+          </p>
+          <ul class="list-tight">
+            <li><code>parse_date()</code>, <code>check_events()</code>, and <code>normalize_labs()</code> against <code>standard_units</code> in <code>pipeline/normalize.py</code>, logging to <code>issues.csv</code>.</li>
+            <li><code>QueryGuard.release()</code> in <code>pipeline/guard.py</code> checking <code>len(group) &lt; 10</code> and symmetric difference <code>0 &lt; len(group ^ earlier) &lt; 10</code> against <code>output/query_history.json</code> (returning <code>HTTP 403</code>).</li>
+            <li>FastAPI regex/range validation and <code>THRESHOLD_STEP = 0.5</code> in <code>api.py</code> (returning <code>HTTP 422 Unprocessable Entity</code>).</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Clinical Data Platform &middot; Dumroo Hackathon 2026 (Problem 3)</span>
+    <span>Data: Coherent Data Set, MITRE (CC BY 4.0, synthetic). Aggregate counts only.</span>
+  </footer>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

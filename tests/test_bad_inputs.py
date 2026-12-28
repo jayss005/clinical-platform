@@ -104,3 +104,42 @@ def test_subtraction_attack_is_refused(client):
 ])
 def test_bad_parameters_are_rejected(client, url):
     assert client.get(url).status_code == 422
+
+
+def test_messy_but_valid_values_are_still_read(tmp_path):
+    """Another folder may use spaces in timestamps, other capitals or padding."""
+    make_data(tmp_path)
+    ids = range(PATIENTS)
+    write(tmp_path, "conditions", "START,STOP,PATIENT,CODE,DESCRIPTION",
+          [f"2000-01-01,,real{i}, 44054006 ,Diabetes" for i in ids])
+    write(tmp_path, "medications", "START,STOP,PATIENT,CODE,DESCRIPTION",
+          [f'2018-03-01 10:00:00,,real{i},111,"METFORMIN, new brand"' for i in ids])
+    write(tmp_path, "observations", "DATE,PATIENT,CODE,DESCRIPTION,VALUE,UNITS,TYPE",
+          [f"2018-04-01T00:00:00+05:30,real{i},4548-4,HbA1c, 6.5 ,%,Numeric" for i in ids])
+    db = duckdb.connect()
+    load(db, tmp_path)
+    normalize(db)
+    target = tmp_path / "clinical.duckdb"
+    save_private(db, target, load_key(tmp_path / "test.key"))
+    with duckdb.connect(str(target), read_only=True) as safe:
+        assert count_patients(safe) == PATIENTS
+
+
+def test_home_page_loads(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "Clinical counts" in response.text
+
+
+def test_options_returns_supported_entries_without_identifiers(client):
+    response = client.get("/options")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["diagnoses"] == [{"code": "44054006", "label": "Type 2 Diabetes"}]
+    assert data["medications"] == [{"value": "metformin", "label": "Metformin"}]
+    assert data["labs"] == [
+        {"code": "4548-4", "label": "HbA1c (Hemoglobin A1c)", "unit": "%"}
+    ]
+    text = response.text
+    for secret in ["real1", "P_", "999-00-", "Firstname"]:
+        assert secret not in text

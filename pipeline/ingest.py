@@ -28,7 +28,9 @@ def load(db: duckdb.DuckDBPyConnection, folder: pathlib.Path) -> None:
         columns = {row[0] for row in db.execute("DESCRIBE tmp").fetchall()}
         if required - columns:
             raise SystemExit(f"{path.name} is missing columns: {sorted(required - columns)}")
-        db.execute(f"CREATE TABLE raw_{name} AS SELECT rowid + 2 AS line, * FROM tmp")
+        # Trim stray spaces from every value; a value that is only spaces becomes blank.
+        db.execute(f"CREATE TABLE raw_{name} AS SELECT rowid + 2 AS line, "
+                   "nullif(trim(COLUMNS(*)), '') FROM tmp")
         db.execute("DROP TABLE tmp")
         # Log the line number and error type only: the raw line holds patient data.
         db.execute(f"""INSERT INTO issues

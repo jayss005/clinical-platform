@@ -18,7 +18,7 @@ UNIT_RULES = {
 
 def parse_date(column: str) -> str:
     """SQL for the calendar date as written, or NULL if it is not a valid date."""
-    return (f"CASE WHEN regexp_matches({column}, '^\\d{{4}}-\\d{{2}}-\\d{{2}}($|T)') "
+    return (f"CASE WHEN regexp_matches({column}, '^\\d{{4}}-\\d{{2}}-\\d{{2}}($|T| )') "
             f"THEN TRY_CAST(substr({column}, 1, 10) AS DATE) END")
 
 
@@ -100,9 +100,9 @@ def normalize_labs(db) -> None:
     drop_rows(db, table, table, "VALUE IS NULL", "blank value")
     db.execute("ALTER TABLE observations ADD COLUMN value_num DOUBLE")
     db.execute("UPDATE observations SET value_num = TRY_CAST(VALUE AS DOUBLE) "
-               "WHERE TYPE = 'numeric'")
+               "WHERE lower(TYPE) = 'numeric'")
     drop_rows(db, table, table,
-              "TYPE = 'numeric' AND (value_num IS NULL OR NOT isfinite(value_num))",
+              "lower(TYPE) = 'numeric' AND (value_num IS NULL OR NOT isfinite(value_num))",
               "numeric result is not a number")
 
     # Globulin: values under 10 labelled g/L are really g/dL (2.7 g/L is implausible).
@@ -129,11 +129,11 @@ def normalize_labs(db) -> None:
     # One unit per test: the fixed rule, otherwise the most common unit in this folder.
     db.execute("""CREATE TABLE standard_units AS
         SELECT CODE AS code, mode(UNITS) AS unit FROM observations
-        WHERE TYPE = 'numeric' GROUP BY CODE""")
+        WHERE lower(TYPE) = 'numeric' GROUP BY CODE""")
     for code, (unit, _) in UNIT_RULES.items():
         db.execute("UPDATE standard_units SET unit = ? WHERE code = ?", [unit, code])
     drop_rows(db, table, table,
-              "TYPE = 'numeric' AND EXISTS (SELECT 1 FROM standard_units s "
+              "lower(TYPE) = 'numeric' AND EXISTS (SELECT 1 FROM standard_units s "
               "WHERE s.code = observations.CODE "
               "AND s.unit IS DISTINCT FROM observations.UNITS)",
               "wrong or missing unit")
